@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>In-app Config Builder</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <h1>In-app Config Builder</h1>
+      <p class="muted">Собери конфиг из выпадашек → получи JSON → Copy / Download</p>
+    </div>
+  </header>
+
+  <main class="container grid">
+    <section class="card">
+      <h2>Settings</h2>
+
+      <div class="row">
+        <label>maxInappsPerSession</label>
+        <input id="maxPerSession" type="number" min="1" value="100" />
+      </div>
+
+      <div class="row">
+        <label>maxInappsPerDay</label>
+        <input id="maxPerDay" type="number" min="1" value="100" />
+      </div>
+
+      <div class="row">
+        <label>minIntervalBetweenShows</label>
+        <input id="minIntervalSec" type="number" min="0" value="1" />
+        <span class="hint">сек</span>
+      </div>
+
+      <div class="row">
+        <label>slidingExpiration.config</label>
+        <input id="slidingConfigSec" type="number" min="1" max="1800" value="1800" />
+        <span class="hint">сек (1..1800)</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <label>Сколько in-app добавить</label>
+        <input id="inappCount" type="number" min="1" max="20" value="7" />
+      </div>
+
+      <div class="row actions">
+        <button id="buildListBtn">Сгенерить список форм</button>
+        <button id="generateBtn" class="primary">Generate JSON</button>
+      </div>
+
+      <p class="muted small">
+        После “Сгенерить список форм” можно настроить каждый in-app ниже.
+      </p>
+
+      <div class="divider"></div>
+
+      <h2>In-apps</h2>
+      <div id="inappsRoot"></div>
+    </section>
+
+    <section class="card">
+      <div class="row actions">
+        <button id="copyBtn">Copy</button>
+        <button id="downloadBtn">Download .json</button>
+        <button id="resetBtn" class="ghost">Reset</button>
+      </div>
+
+      <h2>Output</h2>
+      <pre id="output" class="code"></pre>
+      <div id="errors" class="errors"></div>
+    </section>
+  </main>
+
+  <footer class="footer container muted small">
+    MVP: modal/snackbar + targeting/frequency + settings. Monitoring.logs всегда пустой.
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
