@@ -3,20 +3,40 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>In-app Config Builder</title>
+  <title>Mobile config generator</title>
+  <link rel="stylesheet" href="./vendor/codemirror/lib/codemirror.css" />
+  <link rel="stylesheet" href="./vendor/codemirror/addon/fold/foldgutter.css" />
+  <link rel="stylesheet" href="./vendor/codemirror/addon/dialog/dialog.css" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <header class="header">
     <div class="container">
-      <h1>In-app Config Builder</h1>
-      <p class="muted">Собери конфиг из выпадашек → получи JSON → Copy / Download</p>
+      <div class="headerBar">
+        <div class="headerText">
+          <h1>Mobile config generator</h1>
+          <p class="muted">Собери конфиг из настроек → получи JSON → Copy / Download</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="toolbar">
+          <button id="copyBtn">Copy</button>
+          <button id="downloadBtn">Download .json</button>
+          <button id="resetBtn" class="ghost danger">Reset</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main class="container grid">
-    <section class="card">
+  <main class="container grid" id="mainGrid">
+    <section class="card panelLeft">
+      <div class="panelScroll">
       <h2>Settings</h2>
+
+      <div class="row">
+        <label>slidingExpiration.config</label>
+        <input id="slidingConfigSec" type="number" value="1800" />
+        <span class="hint monoHint">sec</span>
+      </div>
 
       <div class="row">
         <label>maxInappsPerSession</label>
@@ -31,54 +51,53 @@
       <div class="row">
         <label>minIntervalBetweenShows</label>
         <input id="minIntervalSec" type="number" min="0" value="1" />
-        <span class="hint">сек</span>
-      </div>
-
-      <div class="row">
-        <label>slidingExpiration.config</label>
-        <input id="slidingConfigSec" type="number" min="1" max="1800" value="1800" />
-        <span class="hint">сек (1..1800)</span>
+        <span class="hint monoHint">sec</span>
       </div>
 
       <div class="divider"></div>
 
-      <div class="row">
-        <label>Сколько in-app добавить</label>
-        <input id="inappCount" type="number" min="1" max="20" value="7" />
+      <div class="row sectionTitle">
+        <h2>In-apps</h2>
+        <div class="spacer"></div>
+        <button id="addInappBtn">Add in-app</button>
       </div>
-
-      <div class="row actions">
-        <button id="buildListBtn">Сгенерить список форм</button>
-        <button id="generateBtn" class="primary">Generate JSON</button>
-      </div>
-
-      <p class="muted small">
-        После “Сгенерить список форм” можно настроить каждый in-app ниже.
-      </p>
-
-      <div class="divider"></div>
-
-      <h2>In-apps</h2>
       <div id="inappsRoot"></div>
+      </div>
     </section>
 
-    <section class="card">
-      <div class="row actions">
-        <button id="copyBtn">Copy</button>
-        <button id="downloadBtn">Download .json</button>
-        <button id="resetBtn" class="ghost">Reset</button>
-      </div>
+    <div id="splitter" class="splitter" title="Drag to resize"></div>
 
-      <h2>Output</h2>
-      <pre id="output" class="code"></pre>
+    <section class="card panelRight">
+      <div class="row editorBar">
+        <div id="editorStatus" class="muted small"></div>
+        <div class="spacer"></div>
+      </div>
+      <div id="jsonNav" class="jsonNav" aria-label="JSON outline">
+        <div class="jsonNavTags"></div>
+        <div class="jsonNavActions" aria-hidden="true">
+          <button id="formatJsonBtn" class="ghost" hidden>Pretty</button>
+          <button id="regenerateJsonBtn" class="ghost" hidden>Reset JSON to dropdowns</button>
+        </div>
+      </div>
+      <div id="output" class="code codeEditor" aria-label="JSON editor"></div>
       <div id="errors" class="errors"></div>
     </section>
   </main>
 
-  <footer class="footer container muted small">
-    MVP: modal/snackbar + targeting/frequency + settings. Monitoring.logs всегда пустой.
-  </footer>
-
+  <script src="./vendor/codemirror/lib/codemirror.js"></script>
+  <script src="./vendor/codemirror/mode/javascript/javascript.js"></script>
+  <script src="./vendor/codemirror/addon/edit/matchbrackets.js"></script>
+  <script src="./vendor/codemirror/addon/fold/foldcode.js"></script>
+  <script src="./vendor/codemirror/addon/fold/foldgutter.js"></script>
+  <script src="./vendor/codemirror/addon/fold/brace-fold.js"></script>
+  <script src="./vendor/codemirror/addon/dialog/dialog.js"></script>
+  <script src="./vendor/codemirror/addon/search/searchcursor.js"></script>
+  <script src="./vendor/codemirror/addon/search/search.js"></script>
+  <script src="./vendor/codemirror/addon/search/jump-to-line.js"></script>
+  <script src="./app.shared.js"></script>
+  <script src="./app.inapps.js"></script>
+  <script src="./app.editor.js"></script>
+  <script src="./app.domain.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
