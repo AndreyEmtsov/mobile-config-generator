@@ -34,6 +34,8 @@ function resetAll() {
   el("maxPerDay").value = 100;
   el("minIntervalSec").value = 1;
   el("slidingConfigSec").value = 1800;
+  const sendRadios = document.querySelectorAll("input[type='radio'][data-f='sendInappShowError']");
+  sendRadios.forEach((x) => { x.checked = x.value === "true"; });
   el("inappsRoot").innerHTML = "";
   addInapp();
   updateInappDeleteButtonsState();
@@ -478,6 +480,31 @@ function handleInappsRootClick(e) {
       flashButton(btn);
       return;
     }
+    if (action === "add_targeting") {
+      addTargetingItem(card);
+      flashButton(btn);
+      return;
+    }
+    if (action === "remove_targeting") {
+      const item = btn.closest(".targetingItem");
+      removeTargetingItem(card, item);
+      flashButton(btn);
+      return;
+    }
+    if (action === "reset_targeting") {
+      const item = btn.closest(".targetingItem");
+      resetTargetingItem(card, item);
+      flashButton(btn);
+      return;
+    }
+    if (action === "copy_hint") {
+      const raw = btn.dataset.copyText || "";
+      const txt = decodeURIComponent(raw);
+      navigator.clipboard.writeText(txt)
+        .then(() => flashButton(btn))
+        .catch(() => flashButton(btn, { error: true }));
+      return;
+    }
     if (action === "toggle_close") {
       ensureInappHiddenDefaults(card);
       const next = card.dataset.closeHidden === "true" ? "false" : "true";
@@ -511,7 +538,8 @@ function handleDocumentInput(e) {
     if (e.target.matches("[data-f='imageUrl']")) e.target.dataset.auto = "false";
     if (e.target.matches("[data-f='redirectUrl']")) e.target.dataset.auto = "false";
     if (e.target.matches("[data-f='payload']")) e.target.dataset.auto = "false";
-    updateCardVisibility(e.target.closest(".inappCard"));
+    const card = e.target.closest(".inappCard");
+    updateCardVisibility(card);
   }
   scheduleGenerate();
 }
@@ -521,6 +549,13 @@ function handleDocumentChange(e) {
     if (e.target.matches("[data-f='targeting']")) {
       const card = e.target.closest(".inappCard");
       applySdkAutofillForTargeting(card);
+      updateTargetingControls(card);
+    }
+    if (e.target.matches("input[type='radio'][data-f='targetingMode']")) {
+      const card = e.target.closest(".inappCard");
+      card.dataset.targetingMode = e.target.value === "or" ? "or" : "and";
+      updateTargetingControls(card);
+      updateCardVisibility(card);
     }
     if (e.target.matches("[data-f='payloadMode']")) {
       const card = e.target.closest(".inappCard");
@@ -562,8 +597,8 @@ function handleDocumentChange(e) {
       }
     }
     if (e.target.matches("[data-f='visitKind']")) {
-      const card = e.target.closest(".inappCard");
-      const valNode = card?.querySelector("[data-f='visitValue']");
+      const item = e.target.closest(".targetingItem");
+      const valNode = item?.querySelector("[data-f='visitValue']");
       if (valNode) {
         const cur = String(valNode.value || "").trim();
         const kind = e.target.value;
@@ -595,6 +630,52 @@ function setupRadioAutoSelect(inputSelector, radioSelector, targetValue, modeChe
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Prevent scroll on overflow:clip containers (safety net for CSS contain+clip)
+  const _lockTargets = [
+    document.documentElement,
+    document.body,
+    el("mainGrid"),
+    document.querySelector(".panelLeft"),
+    document.querySelector(".panelRight"),
+    el("output"),
+  ].filter(Boolean);
+
+  const lockScroll = function() { this.scrollTop = 0; this.scrollLeft = 0; };
+  _lockTargets.forEach(function(n) { n.addEventListener("scroll", lockScroll); });
+
+  // Per-frame scroll lock
+  (function _rafLock() {
+    for (var i = 0; i < _lockTargets.length; i++) {
+      var n = _lockTargets[i];
+      if (n.scrollTop !== 0) n.scrollTop = 0;
+      if (n.scrollLeft !== 0) n.scrollLeft = 0;
+    }
+    requestAnimationFrame(_rafLock);
+  })();
+
+  // Prevent native focus-scroll inside left panel
+  var panelLeft = document.querySelector(".panelLeft");
+  if (panelLeft) {
+    panelLeft.addEventListener("focusin", function() {
+      for (var i = 0; i < _lockTargets.length; i++) {
+        _lockTargets[i].scrollTop = 0;
+        _lockTargets[i].scrollLeft = 0;
+      }
+    }, false);
+
+    panelLeft.addEventListener("mousedown", function(e) {
+      var inp = e.target.closest("input, select, textarea");
+      if (!inp) return;
+      Promise.resolve().then(function() {
+        try { inp.focus({ preventScroll: true }); } catch(_) {}
+        for (var i = 0; i < _lockTargets.length; i++) {
+          _lockTargets[i].scrollTop = 0;
+          _lockTargets[i].scrollLeft = 0;
+        }
+      });
+    }, false);
+  }
+
   el("addInappBtn").addEventListener("click", (e) => { addInapp(); flashButton(e.currentTarget); });
   el("copyBtn").addEventListener("click", () => { copyOutput(); });
   el("downloadBtn").addEventListener("click", () => { downloadOutput(); });
@@ -643,6 +724,61 @@ document.addEventListener("DOMContentLoaded", () => {
   setupRadioAutoSelect(".delaySecInput", "delayMode", "sec", "null");
   // Auto-select frequency radio when clicking/focusing seconds input
   setupRadioAutoSelect(".freqSecInput", "frequency", "periodic_seconds", "lifetime_once");
+
+  // // --- DIAGNOSTIC OVERLAY (uncomment to debug scroll/resize issues) ---
+  // (function() {
+  //   var box = document.createElement("div");
+  //   box.id = "_diagOverlay";
+  //   box.style.cssText = "position:fixed;top:4px;right:4px;z-index:99999;" +
+  //     "background:rgba(0,0,0,0.85);color:#0f0;font:10px/1.4 monospace;" +
+  //     "padding:6px 8px;border-radius:6px;pointer-events:none;max-width:340px;" +
+  //     "white-space:pre;opacity:0.9;";
+  //   document.body.appendChild(box);
+  //   var _lastSizes = {}, _diagLog = [], MAX_LOG = 8;
+  //   function addLog(msg) { _diagLog.push(msg); if (_diagLog.length > MAX_LOG) _diagLog.shift(); }
+  //   var diagTargets = [
+  //     { label: "mainGrid", node: el("mainGrid") },
+  //     { label: "panelLeft", node: document.querySelector(".panelLeft") },
+  //     { label: "panelRight", node: document.querySelector(".panelRight") },
+  //     { label: "output", node: el("output") },
+  //   ];
+  //   var ro = new ResizeObserver(function(entries) {
+  //     for (var i = 0; i < entries.length; i++) {
+  //       var entry = entries[i], label = "";
+  //       for (var j = 0; j < diagTargets.length; j++) {
+  //         if (diagTargets[j].node === entry.target) { label = diagTargets[j].label; break; }
+  //       }
+  //       var h = Math.round(entry.contentRect.height), key = label + "_h", prev = _lastSizes[key];
+  //       if (prev !== undefined && prev !== h) addLog("[RSZ] " + label + " " + prev + "→" + h + "px");
+  //       _lastSizes[key] = h;
+  //     }
+  //   });
+  //   diagTargets.forEach(function(d) { if (d.node) ro.observe(d.node); });
+  //   _lockTargets.forEach(function(n) {
+  //     n.addEventListener("scroll", function() {
+  //       if (n.scrollTop !== 0) addLog("[SCR] " + (n.id || n.tagName) + " sT=" + n.scrollTop);
+  //     }, true);
+  //   });
+  //   (function renderDiag() {
+  //     var ps = document.querySelector(".panelLeft .panelScroll");
+  //     var csEl = null;
+  //     try { csEl = document.querySelector(".CodeMirror-scroll"); } catch(_) {}
+  //     var lines = [
+  //       "html.sT=" + document.documentElement.scrollTop,
+  //       "body.sT=" + document.body.scrollTop,
+  //       "grid.sT=" + (el("mainGrid")?.scrollTop || 0),
+  //       "pL.sT=" + (document.querySelector(".panelLeft")?.scrollTop || 0),
+  //       "pR.sT=" + (document.querySelector(".panelRight")?.scrollTop || 0),
+  //       "out.sT=" + (el("output")?.scrollTop || 0),
+  //       "pScroll.sT=" + (ps ? ps.scrollTop : "?"),
+  //       "cmScr.sT=" + (csEl ? csEl.scrollTop : "?"), "---",
+  //     ];
+  //     if (_diagLog.length) lines = lines.concat(_diagLog);
+  //     else lines.push("(no anomalies)");
+  //     box.textContent = lines.join("\n");
+  //     requestAnimationFrame(renderDiag);
+  //   })();
+  // })();
 
   resetAll();
   setOutputDirty(false);

@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
-html { overflow: hidden; }
+html { overflow: clip; }
 body {
   margin: 0;
   font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
@@ -10,7 +10,7 @@ body {
   color: var(--text);
   font-size: 11px;
   height: 100%;
-  overflow: hidden; /* no global page scroll */
+  overflow: clip; /* no global page scroll */
   display: flex;
   flex-direction: column;
   /* NOTE: Do NOT use transform/zoom scaling here — it breaks CodeMirror cursor mapping. */
@@ -51,7 +51,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; }
 #mainGrid {
   flex: 1 1 auto;
   min-height: 0; /* allow children to shrink for inner scroll */
-  overflow: hidden; /* panels handle their own scroll */
+  overflow: clip; /* panels handle their own scroll */
+  contain: layout;
 }
 /* Use full available page width for workspace (like jsoneditoronline). */
 #mainGrid.container {
@@ -69,7 +70,8 @@ h2 { margin: 6px 0 6px; font-size: 12px; }
   flex: 0 0 var(--leftW);
   max-width: calc(100% - var(--splitW) - 24px - 360px); /* keep room for right panel */
   padding: 0;            /* padding moved to inner scroller */
-  overflow: hidden;      /* clip scrollbars to rounded corners */
+  overflow: clip;        /* clip scrollbars to rounded corners */
+  contain: layout paint;
 }
 /* Extra safety: even if JS clamp fails, don't let left panel collapse too far (desktop only). */
 @media (min-width: 981px) {
@@ -87,11 +89,12 @@ h2 { margin: 6px 0 6px; font-size: 12px; }
 .panelLeft .panelScroll::-webkit-scrollbar-thumb { background: rgba(232,232,234,0.22); border-radius: 999px; border: 0; }
 .panelLeft .panelScroll::-webkit-scrollbar-thumb:hover { background: rgba(232,232,234,0.32); }
 .panelRight {
-  overflow: hidden; /* avoid double scroll with CodeMirror */
+  overflow: clip; /* avoid double scroll with CodeMirror */
   display: flex;
   flex-direction: column;
   min-width: 360px; /* prevent width collapse during CodeMirror relayout (fold/unfold) */
   flex: 1 1 0;
+  contain: layout paint;
 }
 .panelRight .editorBar,
 .panelRight .jsonNav,
@@ -176,6 +179,62 @@ h2 { margin: 6px 0 6px; font-size: 12px; }
 .commentHint { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; opacity: 0.9; }
 .commentHint::before { content: ""; opacity: 0.9; }
 .monoHint { font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; opacity: 0.9; }
+.hintRow .hint { flex: 1; white-space: normal; }
+.hintLine { display: flex; align-items: center; gap: 6px; }
+.hintLine .hint { flex: 1; white-space: normal; }
+.hintCard .hintLine .hint { flex: 0 0 auto; }
+.hintCard {
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.03);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hintTitle {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(232,232,234,0.82);
+}
+.hintCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.hintCopyBtn {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 10px;
+  opacity: 0.6;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hintCopyBtn:hover { opacity: 0.9; }
+.hintCopyBtn svg { width: 12px; height: 12px; display: block; }
+.targetingList { display: flex; flex-direction: column; gap: 0; }
+.targetingItem { display: block; }
+.targetingItem.targetingMulti {
+  border-left: 3px solid var(--targetingColor);
+  padding-left: 8px;
+}
+.targetingActions .fieldGroup { gap: 6px; }
+.removeTargetBtn { flex: 0 0 auto; width: 24px; height: 24px; padding: 0; min-width: 24px; min-height: 24px; }
+.targetingModeRow .segmented--sm {
+  width: var(--targetingControlW);
+  flex: 0 0 var(--targetingControlW);
+}
+.segmented--sm label { min-height: 24px; font-size: 10px; padding: 0 8px; }
+.targetingModeRow { margin: 4px 0; }
+.targetingActions button[data-action="add_targeting"] { width: var(--targetingControlW); }
 .payloadJsonHint { display: none; font-size: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; opacity: 0.9; }
 .payloadJsonHint::before { content: ""; }
 .inappCard.payloadIsJson .payloadJsonHint { display: inline; }
@@ -252,7 +311,7 @@ button.danger:hover {
   line-height: 1.45;
   color: var(--text);
   padding: 0 !important;
-  overflow: hidden; /* prevent outer scroll; CodeMirror handles scroll */
+  overflow: clip;
   position: relative;
   flex: 1 1 auto; /* fill remaining right panel height */
 }
@@ -518,6 +577,7 @@ button.danger:hover {
 .inappCard { 
   /* Much tighter label column inside in-app cards */
   --labelW: 132px;
+  --targetingControlW: 110px;
   border: 2px solid rgba(110,168,254,0.25); 
   border-radius: 12px; 
   padding: 10px; 
@@ -830,7 +890,7 @@ button.danger:hover {
 .flashError { box-shadow: 0 0 0 2px rgba(255, 154, 162, 0.20); border-color: rgba(255, 154, 162, 0.55) !important; }
 
 /* Conditional fields */
-.onlySnackbar, .onlyPeriodic, .onlyGeo, .onlySegment, .onlyOperation, .onlyVisit { display: none; }
+.onlySnackbar, .onlyPeriodic, .onlyGeo, .onlySegment, .onlyProductId, .onlyProductSegment, .onlyOperation, .onlyVisit, .onlyCategoryId, .onlyCategorySegment, .onlyProductIdHint, .onlyCategoryIdHint, .onlyProductSegmentHint, .onlyCategorySegmentHint { display: none; }
 .inappCard.isSnackbar .onlySnackbar { display: flex; }
 .inappCard.isPeriodic .onlyPeriodic { display: flex; }
 .periodicInline, .periodicInlineHint { display: none; }
@@ -838,26 +898,52 @@ button.danger:hover {
 .inappCard.isPeriodic .periodicInlineHint { display: inline; }
 .periodicInline { flex: 1 1 0 !important; min-width: 0; }
 .delaySecInput { min-width: 0; }
-.inappCard.tGeo .onlyGeo { display: flex; }
-.inappCard.tSegment .onlySegment { display: flex; }
-.inappCard.tOperation .onlyOperation { display: flex; }
-.inappCard.tVisit .onlyVisit { display: flex; }
+.targetingItem.tGeo .onlyGeo { display: flex; }
+.targetingItem.tSegment .onlySegment { display: flex; }
+.targetingItem.tProductId .onlyProductId { display: flex; }
+.targetingItem.tProductId .onlyProductIdHint { display: flex; }
+.targetingItem.tProductSegment .onlyProductSegment { display: flex; }
+.targetingItem.tProductSegment .onlyProductSegmentHint { display: flex; }
+.targetingItem.tOperation .onlyOperation { display: flex; }
+.targetingItem.tVisit .onlyVisit { display: flex; }
+.targetingItem.tCategoryId .onlyCategoryId { display: flex; }
+.targetingItem.tCategoryId .onlyCategoryIdHint { display: flex; }
+.targetingItem.tCategorySegment .onlyCategorySegment { display: grid; }
+.targetingItem.tCategorySegment .onlyCategorySegmentHint { display: flex; }
 
 /* Conditional rows with 2 controls: enforce strict 50/50 only when visible. */
-.inappCard.tSegment .row.onlySegment,
-.inappCard.tOperation .row.onlyOperation,
-.inappCard.tVisit .row.onlyVisit {
+.targetingItem.tSegment .row.onlySegment,
+.targetingItem.tProductId .row.onlyProductId,
+.targetingItem.tProductSegment .row.onlyProductSegment,
+.targetingItem.tOperation .row.onlyOperation,
+.targetingItem.tVisit .row.onlyVisit,
+.targetingItem.tCategoryId .row.onlyCategoryId {
   display: grid;
   grid-template-columns: var(--labelW) minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 8px;
   align-items: center;
 }
-.inappCard.tSegment .row.onlySegment label,
-.inappCard.tOperation .row.onlyOperation label,
-.inappCard.tVisit .row.onlyVisit label { width: auto; }
-.inappCard.tSegment .row.onlySegment .fieldGroup,
-.inappCard.tOperation .row.onlyOperation .fieldGroup,
-.inappCard.tVisit .row.onlyVisit .fieldGroup { width: 100%; min-width: 0; }
+.targetingItem.tSegment .row.onlySegment label,
+.targetingItem.tProductId .row.onlyProductId label,
+.targetingItem.tProductSegment .row.onlyProductSegment label,
+.targetingItem.tOperation .row.onlyOperation label,
+.targetingItem.tVisit .row.onlyVisit label,
+.targetingItem.tCategoryId .row.onlyCategoryId label { width: auto; }
+.targetingItem.tSegment .row.onlySegment .fieldGroup,
+.targetingItem.tProductId .row.onlyProductId .fieldGroup,
+.targetingItem.tProductSegment .row.onlyProductSegment .fieldGroup,
+.targetingItem.tOperation .row.onlyOperation .fieldGroup,
+.targetingItem.tVisit .row.onlyVisit .fieldGroup,
+.targetingItem.tCategoryId .row.onlyCategoryId .fieldGroup { width: 100%; min-width: 0; }
+
+.targetingItem.tCategorySegment .row.onlyCategorySegment {
+  display: grid;
+  grid-template-columns: var(--labelW) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+}
+.targetingItem.tCategorySegment .row.onlyCategorySegment label { width: auto; }
+.targetingItem.tCategorySegment .row.onlyCategorySegment .fieldGroup { width: 100%; min-width: 0; }
 
 /* Hide redirect/payload for push reactivation (pushPermission action) */
 .inappCard.isPushReactivation .onlyRedirect { display: none; }
@@ -884,9 +970,13 @@ button.danger:hover {
   .row { flex-wrap: wrap; }
   .row label { width: 100%; }
   /* On narrow screens fall back to normal row flex wrapping */
-  .inappCard.tSegment .row.onlySegment,
-  .inappCard.tOperation .row.onlyOperation,
-  .inappCard.tVisit .row.onlyVisit { display: flex; }
+  .targetingItem.tSegment .row.onlySegment,
+  .targetingItem.tProductId .row.onlyProductId,
+  .targetingItem.tProductSegment .row.onlyProductSegment,
+  .targetingItem.tOperation .row.onlyOperation,
+  .targetingItem.tVisit .row.onlyVisit,
+  .targetingItem.tCategoryId .row.onlyCategoryId,
+  .targetingItem.tCategorySegment .row.onlyCategorySegment { display: flex; }
   .hint { white-space: normal; }
   /* keep independent panel scroll; editor fills panel */
   .codeEditor { height: 100%; min-height: 0; }
