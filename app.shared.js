@@ -1,7 +1,19 @@
 // Shared utilities + global state (kept global: plain <script>, no bundler)
 
 // Placeholder images via dummyimage.com
-const DUMMY_IMAGE_BASE = "https://dummyimage.com/600x900/007fff/000000.png";
+const DUMMY_IMAGE_BASE = "https://dummyimage.com/600x900/{{color}}/000000.png";
+const INAPP_IMAGE_COLORS = [
+  "007FFF",
+  "2DBE8D",
+  "7C5CFF",
+  "38BDF8",
+  "22C55E",
+  "A78BFA",
+  "24B3A8",
+  "8B6EFF",
+  "4FD1C5",
+  "F472B6",
+];
 
 const DEFAULT_SETTINGS = {
   operations: {
@@ -17,6 +29,9 @@ const DEFAULT_SETTINGS = {
     maxInappsPerSession: 100,
     maxInappsPerDay: 100,
     minIntervalBetweenShows: "00:00:01",
+  },
+  featureToggles: {
+    MobileSdkShouldSendInAppShowError: true,
   },
 };
 
@@ -107,6 +122,12 @@ function secondsToTimespan(sec) {
   return `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
 }
 
+function pickImageColor(id) {
+  const n = Number(String(id || "").trim());
+  if (!Number.isFinite(n) || n <= 0) return INAPP_IMAGE_COLORS[0];
+  return INAPP_IMAGE_COLORS[(n - 1) % INAPP_IMAGE_COLORS.length];
+}
+
 function pickImage(id, { targetingLabel, formLabel } = {}) {
   const parts = [
     `ID ${id}`,
@@ -114,7 +135,9 @@ function pickImage(id, { targetingLabel, formLabel } = {}) {
     targetingLabel || "true",
   ];
   const text = parts.join(" · ");
-  return `${DUMMY_IMAGE_BASE}&text=${encodeURIComponent(text)}`;
+  const color = pickImageColor(id);
+  const base = DUMMY_IMAGE_BASE.replace("{{color}}", color);
+  return `${base}&text=${encodeURIComponent(text)}`;
 }
 
 function pickRedirect(id) {

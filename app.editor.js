@@ -121,29 +121,24 @@ function getOutputText() {
 function setOutputText(text, { preserveView = true } = {}) {
   if (cmEditor) {
     const next = String(text ?? "");
+
+    if (cmEditor.getValue() === next) return;
+
     const wrap = el("output");
-    // Hide fold chevrons briefly to avoid flicker on programmatic setValue()
     if (wrap) wrap.classList.add("isUpdating");
     if (preserveView) {
-      const scroller = cmEditor.getScrollerElement ? cmEditor.getScrollerElement() : null;
-      const top = scroller ? scroller.scrollTop : 0;
-      const left = scroller ? scroller.scrollLeft : 0;
-      // IMPORTANT:
-      // We preserve scroll position only.
-      // Restoring cursor/selection here causes visible "focus jumps" when left panel updates JSON.
+      // replaceRange preserves scroll position (unlike setValue which resets to top)
       cmEditor.operation(() => {
-        cmEditor.setValue(next);
+        const lastLine = cmEditor.lastLine();
+        const lastCh = cmEditor.getLine(lastLine).length;
+        cmEditor.replaceRange(next,
+          { line: cmEditor.firstLine(), ch: 0 },
+          { line: lastLine, ch: lastCh },
+          "+setValue"
+        );
       });
       requestAnimationFrame(() => {
-        if (scroller) {
-          scroller.scrollTop = top;
-          scroller.scrollLeft = left;
-        } else if (cmEditor.scrollTo) {
-          cmEditor.scrollTo(left, top);
-        }
-        requestAnimationFrame(() => {
-          if (wrap) wrap.classList.remove("isUpdating");
-        });
+        if (wrap) wrap.classList.remove("isUpdating");
       });
     } else {
       cmEditor.setValue(next);

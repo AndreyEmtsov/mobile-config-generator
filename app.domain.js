@@ -5,12 +5,15 @@ function buildBaseConfigFromUI() {
   const maxPerDay = Number(el("maxPerDay").value || 100);
   const minIntervalSec = Number(el("minIntervalSec").value || 1);
   const slidingConfigSec = Number(el("slidingConfigSec").value || 1800);
+  const sendInappShowError = (document.querySelector("input[type='radio'][data-f='sendInappShowError']:checked")?.value || "true") === "true";
 
   const settings = structuredClone(DEFAULT_SETTINGS);
   settings.inapp.maxInappsPerSession = maxPerSession;
   settings.inapp.maxInappsPerDay = maxPerDay;
   settings.inapp.minIntervalBetweenShows = secondsToTimespan(minIntervalSec);
   settings.slidingExpiration.config = secondsToTimespan(slidingConfigSec);
+  settings.featureToggles = settings.featureToggles || {};
+  settings.featureToggles.MobileSdkShouldSendInAppShowError = sendInappShowError;
 
   return {
     monitoring: { logs: [] },
@@ -19,49 +22,89 @@ function buildBaseConfigFromUI() {
   };
 }
 
-function targetingFromUI(card) {
-  const type = card.querySelector("[data-f='targeting']").value;
+function targetingNodeFromItem(item) {
+  const type = item.querySelector("[data-f='targeting']").value;
 
-  if (type === "true") {
-    return { nodes: [{ $type: "true" }], $type: "and" };
-  }
+  if (type === "true") return { $type: "true" };
 
   if (type === "geo_country_positive") {
-    const idsRaw = card.querySelector("[data-f='geoIds']").value || "2017370";
+    const idsRaw = item.querySelector("[data-f='geoIds']").value || "2017370";
     const ids = idsRaw.split(",").map(x => Number(x.trim())).filter(x => Number.isFinite(x));
-    return { nodes: [{ kind: "positive", ids, $type: "country" }], $type: "and" };
+    return { kind: "positive", ids, $type: "country" };
   }
 
   if (type === "segment_negative") {
     return {
-      nodes: [{
-        kind: "negative",
-        segmentationInternalId: card.querySelector("[data-f='segInt']").value || "43",
-        segmentationExternalId: card.querySelector("[data-f='segExt']").value || "648f11ff-053f-4de1-a94b-5b50945e961a",
-        segmentExternalId: card.querySelector("[data-f='segExt']").value || "648f11ff-053f-4de1-a94b-5b50945e961a",
-        $type: "segment",
-      }],
-      $type: "and",
+      kind: "negative",
+      segmentationInternalId: item.querySelector("[data-f='segInt']").value || "43",
+      segmentationExternalId: item.querySelector("[data-f='segExt']").value || "648f11ff-053f-4de1-a94b-5b50945e961a",
+      segmentExternalId: item.querySelector("[data-f='segExt']").value || "648f11ff-053f-4de1-a94b-5b50945e961a",
+      $type: "segment",
+    };
+  }
+
+  if (type === "product_id") {
+    const kind = item.querySelector("[data-f='productIdKind']").value || "substring";
+    const value = String(item.querySelector("[data-f='productIdValue']").value || "1");
+    return { kind, value, $type: "viewProductId" };
+  }
+
+  if (type === "product_segment") {
+    return {
+      kind: "positive",
+      segmentationInternalId: item.querySelector("[data-f='prodSegInt']").value || "50",
+      segmentationExternalId: item.querySelector("[data-f='prodSegExt']").value || "bc73175c-6cdb-4d06-8389-bdcfcfd4dda4",
+      segmentExternalId: item.querySelector("[data-f='prodSegExt']").value || "bc73175c-6cdb-4d06-8389-bdcfcfd4dda4",
+      $type: "viewProductSegment",
     };
   }
 
   if (type === "operation") {
-    const sys = card.querySelector("[data-f='opSystemName']").value || "test5";
-    const internalId = card.querySelector("[data-f='opInternalId']").value || "777";
-    return { nodes: [{ internalId, systemName: sys, $type: "apiMethodCall" }], $type: "and" };
+    const sys = item.querySelector("[data-f='opSystemName']").value || "test5";
+    const internalId = item.querySelector("[data-f='opInternalId']").value || "777";
+    return { internalId, systemName: sys, $type: "apiMethodCall" };
   }
 
   if (type === "visit") {
-    const kind = card.querySelector("[data-f='visitKind']").value;
-    const value = Number(card.querySelector("[data-f='visitValue']").value || 100);
-    return { nodes: [{ $type: "visit", kind, value }], $type: "and" };
+    const kind = item.querySelector("[data-f='visitKind']").value;
+    const value = Number(item.querySelector("[data-f='visitValue']").value || 100);
+    return { $type: "visit", kind, value };
+  }
+
+  if (type === "category_id") {
+    const kind = item.querySelector("[data-f='categoryIdKind']").value || "substring";
+    const value = String(item.querySelector("[data-f='categoryIdValue']").value || "1");
+    return { kind, value, $type: "viewProductCategoryId" };
+  }
+
+  if (type === "category_segment") {
+    const kind = item.querySelector("[data-f='categorySegmentKind']").value || "any";
+    const externalId = item.querySelector("[data-f='categorySegmentExtId']").value || "84";
+    const externalSystemName = item.querySelector("[data-f='categorySegmentExtSystem']").value || "Website";
+    return {
+      kind,
+      values: [{
+        id: "19",
+        externalId,
+        externalSystemName,
+      }],
+      $type: "viewProductCategoryIdIn",
+    };
   }
 
   if (type === "push_reactivation") {
-    return { nodes: [{ value: false, $type: "pushEnabled" }], $type: "and" };
+    return { value: false, $type: "pushEnabled" };
   }
 
-  return { nodes: [{ $type: "true" }], $type: "and" };
+  return { $type: "true" };
+}
+
+function targetingFromUI(card) {
+  const items = getTargetingItems(card);
+  const mode = getTargetingMode(card);
+  const nodes = items.map(targetingNodeFromItem).filter(Boolean);
+  if (!nodes.length) return { nodes: [{ $type: "true" }], $type: "and" };
+  return { nodes, $type: mode };
 }
 
 function frequencyFromUI(card) {
@@ -201,9 +244,11 @@ function generateConfig() {
     const frequency = frequencyFromUI(card);
 
     // Push reactivation: snackbar with pushPermission action (no redirectUrl)
-    const targetingType = card.querySelector("[data-f='targeting']").value;
+    const hasPushReactivation = getTargetingItems(card).some(
+      (item) => item.querySelector("[data-f='targeting']")?.value === "push_reactivation",
+    );
     let form;
-    if (targetingType === "push_reactivation") {
+    if (hasPushReactivation) {
       const image = card.querySelector("[data-f='imageUrl']").value || pickImage(id, {
         targetingLabel: targetingLabelFromCard(card),
         formLabel: formLabelFromCard(card),
@@ -324,16 +369,98 @@ function scheduleGenerate() {
   }, 150);
 }
 
-function inferTargetingTypeFromConfig(targeting) {
-  const nodes = Array.isArray(targeting?.nodes) ? targeting.nodes : [];
-  const first = nodes[0] || null;
-  if (first?.$type === "pushEnabled" && first.value === false) return "push_reactivation";
-  if (first?.$type === "true") return "true";
-  if (first?.$type === "country") return "geo_country_positive";
-  if (first?.$type === "segment") return "segment_negative";
-  if (first?.$type === "apiMethodCall") return "operation";
-  if (first?.$type === "visit") return "visit";
+function inferTargetingTypeFromNode(node) {
+  if (node?.$type === "pushEnabled" && node.value === false) return "push_reactivation";
+  if (node?.$type === "true") return "true";
+  if (node?.$type === "country") return "geo_country_positive";
+  if (node?.$type === "segment") return "segment_negative";
+  if (node?.$type === "viewProductId") return "product_id";
+  if (node?.$type === "viewProductSegment") return "product_segment";
+  if (node?.$type === "apiMethodCall") return "operation";
+  if (node?.$type === "visit") return "visit";
+  if (node?.$type === "viewProductCategoryId") return "category_id";
+  if (node?.$type === "viewProductCategoryIdIn") return "category_segment";
   return "true";
+}
+
+function targetingUiFromNode(node, id) {
+  const type = inferTargetingTypeFromNode(node);
+  if (type === "geo_country_positive") {
+    const geoIds = Array.isArray(node?.ids) ? node.ids.join(",") : "2017370";
+    return { targeting: type, geoIds };
+  }
+  if (type === "segment_negative") {
+    return {
+      targeting: type,
+      segInt: String(node?.segmentationInternalId ?? "43"),
+      segExt: String(node?.segmentationExternalId ?? "648f11ff-053f-4de1-a94b-5b50945e961a"),
+    };
+  }
+  if (type === "product_id") {
+    return {
+      targeting: type,
+      productIdKind: String(node?.kind ?? "substring"),
+      productIdValue: String(node?.value ?? "1"),
+    };
+  }
+  if (type === "product_segment") {
+    return {
+      targeting: type,
+      prodSegInt: String(node?.segmentationInternalId ?? "50"),
+      prodSegExt: String(node?.segmentationExternalId ?? "bc73175c-6cdb-4d06-8389-bdcfcfd4dda4"),
+    };
+  }
+  if (type === "operation") {
+    return {
+      targeting: type,
+      opSystemName: String(node?.systemName ?? `test${id}`),
+      opInternalId: String(node?.internalId ?? "777"),
+    };
+  }
+  if (type === "visit") {
+    return {
+      targeting: type,
+      visitKind: String(node?.kind ?? "lte"),
+      visitValue: String(Number(node?.value ?? 100)),
+    };
+  }
+  if (type === "category_id") {
+    return {
+      targeting: type,
+      categoryIdKind: String(node?.kind ?? "substring"),
+      categoryIdValue: String(node?.value ?? "1"),
+    };
+  }
+  if (type === "category_segment") {
+    const first = Array.isArray(node?.values) ? node.values[0] || {} : {};
+    return {
+      targeting: type,
+      categorySegmentKind: String(node?.kind ?? "any"),
+      categorySegmentExtId: String(first?.externalId ?? "84"),
+      categorySegmentExtSystem: String(first?.externalSystemName ?? "Website"),
+    };
+  }
+  return { targeting: type };
+}
+
+function targetingLabelFromUi(targetings, targetingMode) {
+  if (targetings.length > 1) return `${targetingMode} (${targetings.length})`;
+  const t = targetings[0] || {};
+  const type = t.targeting || "true";
+  if (type === "true") return "true";
+  if (type === "geo_country_positive") return t.geoIds ? `geo [${t.geoIds}]` : "geo";
+  if (type === "segment_negative") return "NOT segment";
+  if (type === "product_id") return t.productIdValue ? `product id [${t.productIdValue}]` : "product id";
+  if (type === "product_segment") return "product segment";
+  if (type === "operation") return t.opSystemName ? `operation [${t.opSystemName}]` : "operation";
+  if (type === "visit") {
+    const sign = t.visitKind === "gte" ? "≥" : "≤";
+    return `visit.${t.visitKind} [${sign}${t.visitValue}]`;
+  }
+  if (type === "category_id") return t.categoryIdValue ? `category id [${t.categoryIdValue}]` : "category id";
+  if (type === "category_segment") return `category segment.${t.categorySegmentKind || "any"}`;
+  if (type === "push_reactivation") return "push reactivation";
+  return type;
 }
 
 function inferFrequencyTypeFromConfig(freq) {
@@ -360,11 +487,15 @@ function applyConfigToUI(config) {
   const minIntervalSec = parseTimespanToSeconds(minIntervalRaw) ?? 1;
   const slidingRaw = config?.settings?.slidingExpiration?.config;
   const slidingSec = parseTimespanToSeconds(slidingRaw) ?? 1800;
+  const sendInappShowError = config?.settings?.featureToggles?.MobileSdkShouldSendInAppShowError;
 
   el("maxPerSession").value = String(Number.isFinite(maxPerSession) ? maxPerSession : 100);
   el("maxPerDay").value = String(Number.isFinite(maxPerDay) ? maxPerDay : 100);
   el("minIntervalSec").value = String(clamp(minIntervalSec, 0, 86400));
   el("slidingConfigSec").value = String(Number.isFinite(slidingSec) ? slidingSec : 1800);
+  const sendVal = sendInappShowError === false ? "false" : "true";
+  const sendRadios = document.querySelectorAll("input[type='radio'][data-f='sendInappShowError']");
+  sendRadios.forEach((x) => { x.checked = x.value === sendVal; });
 
   const root = el("inappsRoot");
   root.innerHTML = "";
@@ -376,7 +507,9 @@ function applyConfigToUI(config) {
     const card = createInappCardWithId(id);
     if (!card) continue;
 
-    const targetingType = inferTargetingTypeFromConfig(inapp?.targeting);
+    const targetingNodes = Array.isArray(inapp?.targeting?.nodes) ? inapp.targeting.nodes : [];
+    const targetingMode = inapp?.targeting?.$type === "or" ? "or" : "and";
+    const hasPushReactivation = targetingNodes.some((n) => n?.$type === "pushEnabled" && n.value === false);
     const freqType = inferFrequencyTypeFromConfig(inapp?.frequency);
     const variant = inapp?.form?.variants?.[0] || {};
     const layer = variant?.content?.background?.layers?.[0] || {};
@@ -404,7 +537,7 @@ function applyConfigToUI(config) {
     const delaySec = parseTimespanToSeconds(delayTime) ?? 5;
     const delayMode = delayTime == null ? "null" : "sec";
 
-    const payloadMode = targetingType === "push_reactivation"
+    const payloadMode = hasPushReactivation
       ? "string"
       : inferPayloadModeFromIntentPayload(action?.intentPayload);
     const payloadText = (() => {
@@ -418,30 +551,12 @@ function applyConfigToUI(config) {
       }
     })();
 
-    const geoIds = Array.isArray(inapp?.targeting?.nodes?.[0]?.ids)
-      ? inapp.targeting.nodes[0].ids.join(",")
-      : "2017370";
-    const segInt = String(inapp?.targeting?.nodes?.[0]?.segmentationInternalId ?? "43");
-    const segExt = String(inapp?.targeting?.nodes?.[0]?.segmentationExternalId ?? "648f11ff-053f-4de1-a94b-5b50945e961a");
-    const opSystemName = String(inapp?.targeting?.nodes?.[0]?.systemName ?? `test${id}`);
-    const opInternalId = String(inapp?.targeting?.nodes?.[0]?.internalId ?? "777");
-    const visitKind = String(inapp?.targeting?.nodes?.[0]?.kind ?? "lte");
-    const visitValue = Number(inapp?.targeting?.nodes?.[0]?.value ?? 100);
+    const targetings = (targetingNodes.length ? targetingNodes : [{ $type: "true" }])
+      .map((node) => targetingUiFromNode(node, id));
 
     const periodicValue = Number(inapp?.frequency?.value ?? 100);
 
-    const targetingLabelFromParsed = (() => {
-      if (targetingType === "true") return "true";
-      if (targetingType === "geo_country_positive") return geoIds ? `geo [${geoIds}]` : "geo";
-      if (targetingType === "segment_negative") return "NOT segment";
-      if (targetingType === "operation") return opSystemName ? `operation [${opSystemName}]` : "operation";
-      if (targetingType === "visit") {
-        const sign = visitKind === "gte" ? "≥" : "≤";
-        return `visit.${visitKind} [${sign}${visitValue}]`;
-      }
-      if (targetingType === "push_reactivation") return "push reactivation";
-      return targetingType;
-    })();
+    const targetingLabelFromParsed = targetingLabelFromUi(targetings, targetingMode);
     const defaultImg = pickImage(id, { targetingLabel: targetingLabelFromParsed, formLabel: formLabelFromParsed });
 
     card.dataset.closeHidden = elementsArr.length === 0 ? "true" : "false";
@@ -459,14 +574,8 @@ function applyConfigToUI(config) {
       snackbarMargins,
       frequency: freqType,
       periodicValue: String(Number.isFinite(periodicValue) ? periodicValue : 100),
-      targeting: targetingType,
-      geoIds,
-      segInt,
-      segExt,
-      opSystemName,
-      opInternalId,
-      visitKind,
-      visitValue: String(Number.isFinite(visitValue) ? visitValue : 100),
+      targetingMode,
+      targetings,
       isPriority: inapp?.isPriority ? "true" : "false",
       delayMode,
       delaySec: String(clamp(delaySec, 0, 86400)),

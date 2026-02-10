@@ -1,25 +1,130 @@
 // In-app cards UI layer: template, add/duplicate/delete, visibility, auto-fields
 
-function targetingLabelFromCard(card) {
-  const type = card?.querySelector?.("[data-f='targeting']")?.value || "true";
+function getTargetingItems(card) {
+  return Array.from(card?.querySelectorAll?.(".targetingItem") || []);
+}
+
+function isExclusiveTargeting(type) {
+  return type === "true" || type === "push_reactivation";
+}
+
+function getTargetingTypeFromItem(item) {
+  return item?.querySelector?.("[data-f='targeting']")?.value || "true";
+}
+
+function getTargetingMode(card) {
+  const stored = card?.dataset?.targetingMode;
+  if (stored === "or" || stored === "and") return stored;
+  const radio = card?.querySelector?.("input[type='radio'][data-f='targetingMode']:checked");
+  if (radio?.value === "or") return "or";
+  return "and";
+}
+
+function targetingLabelFromItem(item) {
+  const type = item?.querySelector?.("[data-f='targeting']")?.value || "true";
   if (type === "true") return "true";
   if (type === "geo_country_positive") {
-    const ids = (card.querySelector("[data-f='geoIds']")?.value || "").trim();
+    const ids = (item.querySelector("[data-f='geoIds']")?.value || "").trim();
     return ids ? `geo [${ids}]` : "geo";
   }
   if (type === "segment_negative") return "NOT segment";
+  if (type === "product_id") {
+    const value = (item.querySelector("[data-f='productIdValue']")?.value || "").trim();
+    return value ? `product id [${value}]` : "product id";
+  }
+  if (type === "product_segment") return "product segment";
   if (type === "operation") {
-    const sys = (card.querySelector("[data-f='opSystemName']")?.value || "").trim();
+    const sys = (item.querySelector("[data-f='opSystemName']")?.value || "").trim();
     return sys ? `operation [${sys}]` : "operation";
   }
   if (type === "visit") {
-    const kind = (card.querySelector("[data-f='visitKind']")?.value || "lte").trim();
-    const value = (card.querySelector("[data-f='visitValue']")?.value || "").trim();
+    const kind = (item.querySelector("[data-f='visitKind']")?.value || "lte").trim();
+    const value = (item.querySelector("[data-f='visitValue']")?.value || "").trim();
     const sign = kind === "gte" ? "≥" : "≤";
     return value ? `visit.${kind} [${sign}${value}]` : `visit.${kind} [${sign}]`;
   }
+  if (type === "category_id") {
+    const value = (item.querySelector("[data-f='categoryIdValue']")?.value || "").trim();
+    return value ? `category id [${value}]` : "category id";
+  }
+  if (type === "category_segment") {
+    const kind = (item.querySelector("[data-f='categorySegmentKind']")?.value || "any").trim();
+    return `category segment.${kind}`;
+  }
   if (type === "push_reactivation") return "push reactivation";
   return type;
+}
+
+function targetingLabelFromCard(card) {
+  const items = getTargetingItems(card);
+  if (!items.length) return "true";
+  if (items.length === 1) return targetingLabelFromItem(items[0]);
+  const mode = getTargetingMode(card);
+  const labels = items.map(targetingLabelFromItem).filter(Boolean);
+  const summary = labels.length ? labels.join(", ") : `${items.length}`;
+  return `${mode} (${summary})`;
+}
+
+function targetingModeRowTemplate(id, mode, suffix = "0") {
+  const safeId = String(id || "1");
+  const isOr = mode === "or";
+  return `
+    <div class="row targetingModeRow">
+      <label></label>
+      <div class="segmented segmented--sm" role="radiogroup" aria-label="targeting node">
+        <input id="tmode_${safeId}_${suffix}_and" type="radio" name="tmode_${safeId}_${suffix}" data-f="targetingMode" value="and" ${isOr ? "" : "checked"} />
+        <label for="tmode_${safeId}_${suffix}_and">and</label>
+        <input id="tmode_${safeId}_${suffix}_or" type="radio" name="tmode_${safeId}_${suffix}" data-f="targetingMode" value="or" ${isOr ? "checked" : ""} />
+        <label for="tmode_${safeId}_${suffix}_or">or</label>
+      </div>
+    </div>
+  `;
+}
+
+function buildTargetingOptionsHtml() {
+  return [
+    { value: "true", label: "true" },
+    { value: "geo_country_positive", label: "geo (дефолт: Россия)" },
+    { value: "segment_negative", label: "NOT segment (дефолт: НЕ «Никого нет»)" },
+    { value: "operation", label: "operation" },
+    { value: "visit", label: "visit" },
+    { value: "product_id", label: "product id" },
+    { value: "product_segment", label: "product segment" },
+    { value: "category_id", label: "category id" },
+    { value: "category_segment", label: "category segment" },
+    { value: "push_reactivation", label: "push reactivation" },
+  ]
+    .map((opt) => `<option value="${opt.value}">${opt.label}</option>`)
+    .join("");
+}
+
+function buildSubstringKindOptionsHtml() {
+  return [
+    { value: "substring", label: "substring", selected: true },
+    { value: "notSubstring", label: "notSubstring" },
+    { value: "startsWith", label: "startsWith" },
+    { value: "endsWith", label: "endsWith" },
+  ]
+    .map((opt) => `<option value="${opt.value}"${opt.selected ? " selected" : ""}>${opt.label}</option>`)
+    .join("");
+}
+
+function buildVisitKindOptionsHtml() {
+  return [
+    { value: "gte", label: "gte (≥)", selected: true },
+    { value: "lte", label: "lte (≤)" },
+  ]
+    .map((opt) => `<option value="${opt.value}"${opt.selected ? " selected" : ""}>${opt.label}</option>`)
+    .join("");
+}
+
+function buildCategorySegmentKindOptionsHtml() {
+  return [
+    { value: "any", label: "any", selected: true },
+    { value: "none", label: "none" },
+  ]
+    .map((opt) => `<option value="${opt.value}"${opt.selected ? " selected" : ""}>${opt.label}</option>`)
+    .join("");
 }
 
 function formLabelFromCard(card) {
@@ -47,9 +152,13 @@ function setSdkVersionOnCard(card, { min, max }) {
 function applySdkAutofillForTargeting(card) {
   if (!card) return;
   ensureInappHiddenDefaults(card);
-  const type = card.querySelector("[data-f='targeting']")?.value || "true";
+  const items = getTargetingItems(card);
+  const needsSdk9 = items.some((item) => {
+    const type = item.querySelector("[data-f='targeting']")?.value || "true";
+    return type === "visit" || type === "push_reactivation";
+  });
   // visit and push_reactivation require SDK 9+
-  if (type === "visit" || type === "push_reactivation") {
+  if (needsSdk9) {
     setSdkVersionOnCard(card, { min: 9, max: null });
     return;
   }
@@ -163,6 +272,194 @@ function getPayloadPresetText(presetId) {
   return "";
 }
 
+let copyIconSeq = 0;
+function nextCopyIconId(prefix = "copy") {
+  copyIconSeq += 1;
+  return `${prefix}_${copyIconSeq}`;
+}
+
+function copyIconSvg(maskId) {
+  return `
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <defs>
+                    <mask id="${maskId}">
+                      <rect width="24" height="24" fill="white"/>
+                      <rect x="4" y="9" width="11" height="11" rx="2" fill="black"/>
+                    </mask>
+                  </defs>
+                  <rect x="9" y="4" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2" mask="url(#${maskId})"/>
+                  <rect x="4" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+                </svg>
+  `;
+}
+
+function hintCardTemplate({ name, body }) {
+  const nameEncoded = encodeURIComponent(name);
+  const bodyEncoded = encodeURIComponent(body);
+  const nameIconId = nextCopyIconId("copy_name");
+  const bodyIconId = nextCopyIconId("copy_body");
+  return `
+          <div class="hintCard">
+            <div class="hintTitle">🧪 Example trigger for this targeting</div>
+            <div class="hintLine">
+              <span class="hint commentHint">name:</span>
+              <button type="button" class="hintCopyBtn" data-action="copy_hint" data-copy-text="${nameEncoded}" aria-label="Copy name">
+                ${copyIconSvg(nameIconId)}
+              </button>
+            </div>
+            <div class="hintCode commentHint">${name}</div>
+            <div class="hintLine">
+              <span class="hint commentHint">body:</span>
+              <button type="button" class="hintCopyBtn" data-action="copy_hint" data-copy-text="${bodyEncoded}" aria-label="Copy body">
+                ${copyIconSvg(bodyIconId)}
+              </button>
+            </div>
+            <div class="hintCode commentHint">${body}</div>
+          </div>
+  `;
+}
+
+function targetingItemTemplate(id) {
+  const safeId = String(id || "1");
+  const viewProductBody = `{ "viewProduct": { "product": { "ids": { "website": "1" } } } }`;
+  const viewProductSegmentBody = `{ "viewProduct": { "product": { "ids": { "website": "4530" } } } }`;
+  const viewCategoryBody = `{ "viewProductCategory": { "productCategory": { "ids": { "website": "1" } } } }`;
+  const viewCategorySegmentBody = `{ "viewProductCategory": { "productCategory": { "ids": { "Website": "84" } } } }`;
+  const viewProductName = "app.viewProduct";
+  const viewCategoryName = "app.viewCategory";
+  return `
+      <div class="targetingItem">
+        <div class="row">
+          <label class="targetingLabel">targeting</label>
+          <div class="fieldGroup">
+            <select data-f="targeting">
+              ${buildTargetingOptionsHtml()}
+            </select>
+            <button type="button" class="iconBtn tiny danger removeTargetBtn" data-action="remove_targeting" title="Remove targeting" aria-label="Remove targeting">✕</button>
+          </div>
+        </div>
+
+        <div class="row onlyGeo">
+          <label>country ids</label>
+          <input data-f="geoIds" type="text" value="2017370" />
+          <span class="hint commentHint">вводи через запятую</span>
+        </div>
+
+        <div class="row onlySegment">
+          <label>segment ids</label>
+          <div class="fieldGroup">
+            <input data-f="segExt" type="text" value="648f11ff-053f-4de1-a94b-5b50945e961a" />
+            <span class="hint commentHint">ExternalId</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="segInt" type="text" value="43" />
+            <span class="hint commentHint">InternalId</span>
+          </div>
+        </div>
+
+        <div class="row onlyOperation">
+          <label>operation</label>
+          <div class="fieldGroup">
+            <input data-f="opSystemName" type="text" value="test${safeId}" />
+            <span class="hint commentHint">systemName</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="opInternalId" type="text" value="777" />
+            <span class="hint commentHint">internalId</span>
+          </div>
+        </div>
+
+        <div class="row onlyVisit">
+          <label>visit</label>
+          <div class="fieldGroup">
+            <select data-f="visitKind">
+              ${buildVisitKindOptionsHtml()}
+            </select>
+            <span class="hint commentHint">kind</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="visitValue" type="number" min="0" value="1" />
+            <span class="hint commentHint">value</span>
+          </div>
+        </div>
+
+        <div class="row onlyProductId">
+          <label>product id</label>
+          <div class="fieldGroup">
+            <select data-f="productIdKind">
+              ${buildSubstringKindOptionsHtml()}
+            </select>
+            <span class="hint commentHint">kind</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="productIdValue" type="number" min="0" value="1" />
+            <span class="hint commentHint">value</span>
+          </div>
+        </div>
+        <div class="row hintRow onlyProductIdHint">
+          <label></label>
+          ${hintCardTemplate({ name: viewProductName, body: viewProductBody })}
+        </div>
+
+        <div class="row onlyProductSegment">
+          <label>product segment</label>
+          <div class="fieldGroup">
+            <input data-f="prodSegExt" type="text" value="bc73175c-6cdb-4d06-8389-bdcfcfd4dda4" />
+            <span class="hint commentHint">ExternalId</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="prodSegInt" type="text" value="50" />
+            <span class="hint commentHint">InternalId</span>
+          </div>
+        </div>
+        <div class="row hintRow onlyProductSegmentHint">
+          <label></label>
+          ${hintCardTemplate({ name: viewProductName, body: viewProductSegmentBody })}
+        </div>
+
+        <div class="row onlyCategoryId">
+          <label>category id</label>
+          <div class="fieldGroup">
+            <select data-f="categoryIdKind">
+              ${buildSubstringKindOptionsHtml()}
+            </select>
+            <span class="hint commentHint">kind</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="categoryIdValue" type="number" min="0" value="1" />
+            <span class="hint commentHint">value</span>
+          </div>
+        </div>
+        <div class="row hintRow onlyCategoryIdHint">
+          <label></label>
+          ${hintCardTemplate({ name: viewCategoryName, body: viewCategoryBody })}
+        </div>
+
+        <div class="row onlyCategorySegment">
+          <label>category segment</label>
+          <div class="fieldGroup">
+            <select data-f="categorySegmentKind">
+              ${buildCategorySegmentKindOptionsHtml()}
+            </select>
+            <span class="hint commentHint">kind</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="categorySegmentExtId" type="text" value="84" />
+            <span class="hint commentHint">ExternalId</span>
+          </div>
+          <div class="fieldGroup">
+            <input data-f="categorySegmentExtSystem" type="text" value="Website" />
+            <span class="hint commentHint">Name</span>
+          </div>
+        </div>
+        <div class="row hintRow onlyCategorySegmentHint">
+          <label></label>
+          ${hintCardTemplate({ name: viewCategoryName, body: viewCategorySegmentBody })}
+        </div>
+      </div>
+  `;
+}
+
 function inappCardTemplate(id) {
   const defaultCloseColor = (id === "1" || id === "2") ? "#FFFFFF" : "#000000";
   const defaultCloseLineWidth = (id === "1" || id === "2") ? 15 : 5;
@@ -222,60 +519,13 @@ function inappCardTemplate(id) {
 
     <div class="section">
 
-      <div class="row">
-        <label>targeting</label>
-        <select data-f="targeting">
-          <option value="true">true</option>
-          <option value="geo_country_positive">geo (дефолт: Россия)</option>
-          <option value="segment_negative">NOT segment (дефолт: НЕ «Никого нет»)</option>
-          <option value="operation">operation</option>
-          <option value="visit">visit</option>
-          <option value="push_reactivation">push reactivation</option>
-        </select>
+      <div class="targetingList">
+        ${targetingItemTemplate(id)}
       </div>
-
-      <div class="row onlyGeo">
-        <label>country ids</label>
-        <input data-f="geoIds" type="text" value="2017370" />
-        <span class="hint commentHint">вводи через запятую</span>
-      </div>
-
-      <div class="row onlySegment">
-        <label>segment ids</label>
+      <div class="row targetingActions">
+        <label></label>
         <div class="fieldGroup">
-          <input data-f="segExt" type="text" value="648f11ff-053f-4de1-a94b-5b50945e961a" />
-          <span class="hint commentHint">ExternalId</span>
-        </div>
-        <div class="fieldGroup">
-          <input data-f="segInt" type="text" value="43" />
-          <span class="hint commentHint">InternalId</span>
-        </div>
-      </div>
-
-      <div class="row onlyOperation">
-        <label>operation</label>
-        <div class="fieldGroup">
-          <input data-f="opSystemName" type="text" value="test${id}" />
-          <span class="hint commentHint">systemName</span>
-        </div>
-        <div class="fieldGroup">
-          <input data-f="opInternalId" type="text" value="777" />
-          <span class="hint commentHint">internalId</span>
-        </div>
-      </div>
-
-      <div class="row onlyVisit">
-        <label>visit</label>
-        <div class="fieldGroup">
-          <select data-f="visitKind">
-            <option value="gte" selected>gte (≥)</option>
-            <option value="lte">lte (≤)</option>
-          </select>
-          <span class="hint commentHint">kind</span>
-        </div>
-        <div class="fieldGroup">
-          <input data-f="visitValue" type="number" min="0" value="1" />
-          <span class="hint commentHint">value</span>
+          <button type="button" data-action="add_targeting" class="ghost">Add targeting</button>
         </div>
       </div>
     </div>
@@ -387,33 +637,246 @@ function createInappCardWithId(id, { afterCard = null } = {}) {
   return root.querySelector(`.inappCard[data-inapp-id="${CSS.escape(id)}"]`);
 }
 
+function updateTargetingModeUI(card) {
+  if (!card) return;
+  const mode = getTargetingMode(card);
+  const andRadios = card.querySelectorAll("input[type='radio'][data-f='targetingMode'][value='and']");
+  const orRadios = card.querySelectorAll("input[type='radio'][data-f='targetingMode'][value='or']");
+  andRadios.forEach((x) => { x.checked = mode === "and"; });
+  orRadios.forEach((x) => { x.checked = mode === "or"; });
+}
+
+function updateTargetingOptions(card) {
+  if (!card) return;
+  const items = getTargetingItems(card);
+  const hasNonExclusive = items.some((item) => !isExclusiveTargeting(getTargetingTypeFromItem(item)));
+  items.forEach((item) => {
+    const sel = item.querySelector("[data-f='targeting']");
+    if (!sel) return;
+    const cur = sel.value;
+    const keepExclusiveVisible = isExclusiveTargeting(cur);
+    Array.from(sel.options).forEach((opt) => {
+      if (!isExclusiveTargeting(opt.value)) return;
+      const hide = hasNonExclusive && !keepExclusiveVisible;
+      opt.disabled = hide;
+      opt.hidden = hide;
+    });
+  });
+}
+
+function updateTargetingJoiners(card) {
+  if (!card) return;
+  const list = card.querySelector(".targetingList");
+  if (!list) return;
+  const mode = getTargetingMode(card);
+  list.querySelectorAll(".targetingModeRow").forEach((n) => n.remove());
+  const items = getTargetingItems(card);
+  if (!items.length) return;
+  const id = getInappId(card);
+  if (items.length === 1) return;
+  items.forEach((item, idx) => {
+    if (idx === items.length - 1) return;
+    item.insertAdjacentHTML("afterend", targetingModeRowTemplate(id, mode, String(idx)));
+  });
+}
+
+function updateTargetingLabels(card) {
+  if (!card) return;
+  const items = getTargetingItems(card);
+  const colors = [
+    "#007FFF",
+    "#2DBE8D",
+    "#7C5CFF",
+    "#38BDF8",
+    "#22C55E",
+    "#A78BFA",
+    "#24B3A8",
+    "#8B6EFF",
+    "#4FD1C5",
+    "#F472B6",
+  ];
+  items.forEach((item, idx) => {
+    const label = item.querySelector(".targetingLabel");
+    if (!label) return;
+    const isMulti = items.length > 1;
+    label.textContent = isMulti ? `targeting №${idx + 1}` : "targeting";
+    if (isMulti) {
+      item.classList.add("targetingMulti");
+      item.style.setProperty("--targetingColor", colors[idx % colors.length]);
+    } else {
+      item.classList.remove("targetingMulti");
+      item.style.removeProperty("--targetingColor");
+    }
+  });
+}
+
+function updateTargetingControls(card) {
+  if (!card) return;
+  if (!card.dataset.targetingMode) card.dataset.targetingMode = "and";
+  const itemsAfter = getTargetingItems(card);
+  const hasExclusive = itemsAfter.some((item) => isExclusiveTargeting(getTargetingTypeFromItem(item)));
+  const isSingle = itemsAfter.length <= 1;
+  itemsAfter.forEach((item) => {
+    const btn = item.querySelector("button.removeTargetBtn");
+    if (!btn) return;
+    if (isSingle) {
+      btn.dataset.action = "reset_targeting";
+      btn.classList.remove("danger");
+      btn.title = "Reset targeting to true";
+      btn.setAttribute("aria-label", "Reset targeting to true");
+      btn.textContent = "↺";
+    } else {
+      btn.dataset.action = "remove_targeting";
+      btn.classList.add("danger");
+      btn.title = "Remove targeting";
+      btn.setAttribute("aria-label", "Remove targeting");
+      btn.textContent = "✕";
+    }
+    btn.disabled = false;
+    btn.setAttribute("aria-disabled", "false");
+  });
+  const addBtn = card.querySelector("button[data-action='add_targeting']");
+  if (addBtn) {
+    addBtn.disabled = hasExclusive;
+    addBtn.setAttribute("aria-disabled", hasExclusive ? "true" : "false");
+  }
+  updateTargetingModeUI(card);
+  updateTargetingJoiners(card);
+  updateTargetingOptions(card);
+  updateTargetingLabels(card);
+}
+
+function createTargetingItem(card, { afterItem = null } = {}) {
+  const list = card?.querySelector?.(".targetingList");
+  if (!list) return null;
+  const id = getInappId(card);
+  if (afterItem) afterItem.insertAdjacentHTML("afterend", targetingItemTemplate(id));
+  else list.insertAdjacentHTML("beforeend", targetingItemTemplate(id));
+  const items = getTargetingItems(card);
+  return items[items.length - 1] || null;
+}
+
+function addTargetingItem(card) {
+  if (!card) return;
+  const item = createTargetingItem(card);
+  if (!item) return;
+  const sel = item.querySelector("[data-f='targeting']");
+  if (sel) sel.value = "geo_country_positive";
+  updateCardVisibility(card);
+  applySdkAutofillForTargeting(card);
+  updateTargetingControls(card);
+  scheduleGenerate();
+}
+
+function removeTargetingItem(card, item) {
+  if (!card || !item) return;
+  const items = getTargetingItems(card);
+  if (items.length <= 1) return;
+  item.remove();
+  updateCardVisibility(card);
+  applySdkAutofillForTargeting(card);
+  updateTargetingControls(card);
+  scheduleGenerate();
+}
+
+function resetTargetingItem(card, item) {
+  if (!card || !item) return;
+  const defaultValues = {
+    targeting: "true",
+    geoIds: "2017370",
+    segExt: "648f11ff-053f-4de1-a94b-5b50945e961a",
+    segInt: "43",
+    opSystemName: `test${getInappId(card)}`,
+    opInternalId: "777",
+    visitKind: "gte",
+    visitValue: "1",
+    productIdKind: "substring",
+    productIdValue: "1",
+    prodSegExt: "bc73175c-6cdb-4d06-8389-bdcfcfd4dda4",
+    prodSegInt: "50",
+    categoryIdKind: "substring",
+    categoryIdValue: "1",
+    categorySegmentKind: "any",
+    categorySegmentExtId: "84",
+    categorySegmentExtSystem: "Website",
+  };
+  const set = (root, sel, val) => {
+    const node = root.querySelector(sel);
+    if (!node) return;
+    node.value = val;
+  };
+  applyTargetingValuesToItem(item, defaultValues, set);
+  updateCardVisibility(card);
+  applySdkAutofillForTargeting(card);
+  updateTargetingControls(card);
+  scheduleGenerate();
+}
+
+function getTargetingValuesFromItem(item, get) {
+  return {
+    targeting: get(item, "[data-f='targeting']"),
+    geoIds: get(item, "[data-f='geoIds']"),
+    segInt: get(item, "[data-f='segInt']"),
+    segExt: get(item, "[data-f='segExt']"),
+    productIdKind: get(item, "[data-f='productIdKind']"),
+    productIdValue: get(item, "[data-f='productIdValue']"),
+    prodSegInt: get(item, "[data-f='prodSegInt']"),
+    prodSegExt: get(item, "[data-f='prodSegExt']"),
+    opSystemName: get(item, "[data-f='opSystemName']"),
+    opInternalId: get(item, "[data-f='opInternalId']"),
+    visitKind: get(item, "[data-f='visitKind']"),
+    visitValue: get(item, "[data-f='visitValue']"),
+    categoryIdKind: get(item, "[data-f='categoryIdKind']"),
+    categoryIdValue: get(item, "[data-f='categoryIdValue']"),
+    categorySegmentKind: get(item, "[data-f='categorySegmentKind']"),
+    categorySegmentExtId: get(item, "[data-f='categorySegmentExtId']"),
+    categorySegmentExtSystem: get(item, "[data-f='categorySegmentExtSystem']"),
+  };
+}
+
+function applyTargetingValuesToItem(item, t, set) {
+  set(item, "[data-f='targeting']", t.targeting);
+  set(item, "[data-f='geoIds']", t.geoIds);
+  set(item, "[data-f='segInt']", t.segInt);
+  set(item, "[data-f='segExt']", t.segExt);
+  set(item, "[data-f='productIdKind']", t.productIdKind);
+  set(item, "[data-f='productIdValue']", t.productIdValue);
+  set(item, "[data-f='prodSegInt']", t.prodSegInt);
+  set(item, "[data-f='prodSegExt']", t.prodSegExt);
+  set(item, "[data-f='opSystemName']", t.opSystemName);
+  set(item, "[data-f='opInternalId']", t.opInternalId);
+  set(item, "[data-f='visitKind']", t.visitKind);
+  set(item, "[data-f='visitValue']", t.visitValue);
+  set(item, "[data-f='categoryIdKind']", t.categoryIdKind);
+  set(item, "[data-f='categoryIdValue']", t.categoryIdValue);
+  set(item, "[data-f='categorySegmentKind']", t.categorySegmentKind);
+  set(item, "[data-f='categorySegmentExtId']", t.categorySegmentExtId);
+  set(item, "[data-f='categorySegmentExtSystem']", t.categorySegmentExtSystem);
+}
+
 function cardValues(card) {
-  const get = (sel) => card.querySelector(sel)?.value;
+  const get = (root, sel) => root.querySelector(sel)?.value;
   const getAuto = (sel) => card.querySelector(sel)?.dataset?.auto === "true";
   const getChecked = (sel) => !!card.querySelector(sel)?.checked;
   const getRadio = (sel) => card.querySelector(sel)?.value;
+  const items = getTargetingItems(card);
+  const targetings = items.map((item) => getTargetingValuesFromItem(item, get));
   return {
     formType: getRadio("input[type='radio'][data-f='formType']:checked") || "modal",
     snackbarPos: getRadio("input[type='radio'][data-f='snackbarPos']:checked") || "top",
     snackbarMargins: getChecked("[data-f='snackbarMargins']"),
     frequency: getRadio("input[type='radio'][data-f='frequency']:checked") || "lifetime_once",
-    periodicValue: get("[data-f='periodicValue']"),
-    targeting: get("[data-f='targeting']"),
-    geoIds: get("[data-f='geoIds']"),
-    segInt: get("[data-f='segInt']"),
-    segExt: get("[data-f='segExt']"),
-    opSystemName: get("[data-f='opSystemName']"),
-    opInternalId: get("[data-f='opInternalId']"),
-    visitKind: get("[data-f='visitKind']"),
-    visitValue: get("[data-f='visitValue']"),
+    periodicValue: get(card, "[data-f='periodicValue']"),
+    targetingMode: getTargetingMode(card),
+    targetings,
     isPriority: getRadio("input[type='radio'][data-f='isPriority']:checked") || "false",
     delayMode: getRadio("input[type='radio'][data-f='delayMode']:checked") || "null",
-    delaySec: get("[data-f='delaySec']"),
-    imageUrl: get("[data-f='imageUrl']"),
+    delaySec: get(card, "[data-f='delaySec']"),
+    imageUrl: get(card, "[data-f='imageUrl']"),
     imageUrlAuto: getAuto("[data-f='imageUrl']"),
-    redirectUrl: get("[data-f='redirectUrl']"),
+    redirectUrl: get(card, "[data-f='redirectUrl']"),
     redirectUrlAuto: getAuto("[data-f='redirectUrl']"),
-    payloadMode: get("[data-f='payloadMode']"),
+    payloadMode: get(card, "[data-f='payloadMode']"),
     payloadPreset: String(card?.dataset?.payloadPreset || ""),
     payload: card.querySelector("[data-f='payload']")?.value ?? "",
     payloadAuto: getAuto("[data-f='payload']"),
@@ -421,9 +884,10 @@ function cardValues(card) {
 }
 
 function applyCardValues(card, v) {
-  const set = (sel, val) => {
-    const node = card.querySelector(sel);
+  const set = (root, sel, val) => {
+    const node = root.querySelector(sel);
     if (!node) return;
+    if (val == null) return;
     node.value = val;
   };
   const setChecked = (sel, val) => {
@@ -449,15 +913,20 @@ function applyCardValues(card, v) {
   const ft = String(v.frequency || "lifetime_once");
   const fr = card.querySelectorAll("input[type='radio'][data-f='frequency']");
   fr.forEach((x) => { x.checked = x.value === ft; });
-  set("[data-f='periodicValue']", v.periodicValue);
-  set("[data-f='targeting']", v.targeting);
-  set("[data-f='geoIds']", v.geoIds);
-  set("[data-f='segInt']", v.segInt);
-  set("[data-f='segExt']", v.segExt);
-  set("[data-f='opSystemName']", v.opSystemName);
-  set("[data-f='opInternalId']", v.opInternalId);
-  set("[data-f='visitKind']", v.visitKind);
-  set("[data-f='visitValue']", v.visitValue);
+  set(card, "[data-f='periodicValue']", v.periodicValue);
+
+  const list = card.querySelector(".targetingList");
+  if (list) list.innerHTML = "";
+  const targetings = Array.isArray(v.targetings) && v.targetings.length
+    ? v.targetings
+    : [{ targeting: "true" }];
+  targetings.forEach((t) => {
+    const item = createTargetingItem(card);
+    if (!item) return;
+    applyTargetingValuesToItem(item, t, set);
+  });
+  card.dataset.targetingMode = v.targetingMode === "or" ? "or" : "and";
+  updateTargetingModeUI(card);
 
   const pr = String(v.isPriority || "false");
   const r = card.querySelectorAll("input[type='radio'][data-f='isPriority']");
@@ -466,10 +935,10 @@ function applyCardValues(card, v) {
   const dm = String(v.delayMode || "null");
   const dr = card.querySelectorAll("input[type='radio'][data-f='delayMode']");
   dr.forEach((x) => { x.checked = x.value === dm; });
-  set("[data-f='delaySec']", v.delaySec);
-  set("[data-f='imageUrl']", v.imageUrl);
+  set(card, "[data-f='delaySec']", v.delaySec);
+  set(card, "[data-f='imageUrl']", v.imageUrl);
   setAuto("[data-f='imageUrl']", v.imageUrlAuto);
-  set("[data-f='redirectUrl']", v.redirectUrl);
+  set(card, "[data-f='redirectUrl']", v.redirectUrl);
   setAuto("[data-f='redirectUrl']", v.redirectUrlAuto);
 
   const payloadSel = card.querySelector("[data-f='payloadMode']");
@@ -487,6 +956,7 @@ function applyCardValues(card, v) {
   const ta = card.querySelector("[data-f='payload']");
   if (ta && typeof v.payload === "string") ta.value = v.payload;
   setAuto("[data-f='payload']", v.payloadAuto);
+  updateTargetingControls(card);
 }
 
 function getInappId(card, fallback = "1") {
@@ -535,7 +1005,9 @@ function addInapp({ afterCard = null, duplicateFromCard = null } = {}) {
       }
     }
   }
+  newCard.dataset.targetingMode = newCard.dataset.targetingMode || "and";
   updateCardVisibility(newCard);
+  updateTargetingControls(newCard);
   updateInappDeleteButtonsState();
   scheduleGenerate();
   return newCard;
@@ -543,9 +1015,12 @@ function addInapp({ afterCard = null, duplicateFromCard = null } = {}) {
 
 function updateCardVisibility(card) {
   if (!card) return;
+  const _scroller = document.querySelector(".panelLeft .panelScroll");
+  const _savedScrollTop = _scroller ? _scroller.scrollTop : 0;
+
   const formTypeRaw = card.querySelector("input[type='radio'][data-f='formType']:checked")?.value || "modal";
   const frequencyType = card.querySelector("input[type='radio'][data-f='frequency']:checked")?.value;
-  const targetingType = card.querySelector("[data-f='targeting']")?.value;
+  const items = getTargetingItems(card);
   const delayMode = card.querySelector("input[type='radio'][data-f='delayMode']:checked")?.value || "null";
 
   const id = getInappId(card);
@@ -558,17 +1033,25 @@ function updateCardVisibility(card) {
   const payloadMode = card.querySelector("[data-f='payloadMode']")?.value || "string";
   card.classList.toggle("payloadIsJson", payloadMode === "json");
 
-  const isPushReactivation = targetingType === "push_reactivation";
+  const isPushReactivation = items.some((item) => item.querySelector("[data-f='targeting']")?.value === "push_reactivation");
   const effectiveFormType = formTypeRaw;
 
   card.classList.toggle("isSnackbar", effectiveFormType === "snackbar");
   card.classList.toggle("isPeriodic", frequencyType === "periodic_seconds");
-  card.classList.toggle("tGeo", targetingType === "geo_country_positive");
-  card.classList.toggle("tSegment", targetingType === "segment_negative");
-  card.classList.toggle("tOperation", targetingType === "operation");
-  card.classList.toggle("tVisit", targetingType === "visit");
   card.classList.toggle("delayNull", delayMode === "null");
   card.classList.toggle("isPushReactivation", isPushReactivation);
+
+  items.forEach((item) => {
+    const targetingType = item.querySelector("[data-f='targeting']")?.value;
+    item.classList.toggle("tGeo", targetingType === "geo_country_positive");
+    item.classList.toggle("tSegment", targetingType === "segment_negative");
+    item.classList.toggle("tProductId", targetingType === "product_id");
+    item.classList.toggle("tProductSegment", targetingType === "product_segment");
+    item.classList.toggle("tOperation", targetingType === "operation");
+    item.classList.toggle("tVisit", targetingType === "visit");
+    item.classList.toggle("tCategoryId", targetingType === "category_id");
+    item.classList.toggle("tCategorySegment", targetingType === "category_segment");
+  });
 
   ensureInappHiddenDefaults(card);
   const closeHidden = effectiveFormType === "snackbar" && card.dataset.closeHidden === "true";
@@ -589,4 +1072,6 @@ function updateCardVisibility(card) {
       img.dataset.auto = "true";
     }
   }
+
+  if (_scroller) _scroller.scrollTop = _savedScrollTop;
 }
